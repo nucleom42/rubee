@@ -5,5 +5,5 @@ class User < Rubee::SequelObject
   owns_one :address, cascade: true
 
   # Mandatory hash const required for authorizable
-  ROLES = { admin: 1, user: 0 }.freeze
+  ROLES = { admin: 1, user: 0 }.freeze unless const_defined?(:ROLES, false)
 end

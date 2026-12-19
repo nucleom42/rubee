@@ -1,6 +1,17 @@
 require_relative 'test_helper'
+require 'tmpdir'
 
 describe 'Rubee::Generator' do
+  it 'includes the refresh token migration in generated projects' do
+    Dir.mktmpdir do |target_dir|
+      Rubee::CLI::Project.send(:setup_db_structure, target_dir, File.join(Rubee::ROOT_PATH, 'lib'))
+
+      migration = File.join(target_dir, 'db/create_refresh_tokens.rb')
+      _(File.exist?(migration)).must_equal(true)
+      _(File.read(migration)).must_include('class CreateRefreshTokens')
+    end
+  end
+
   describe 'generates Sequel schema lines' do
     after do
       File.delete('lib/app/models/apple.rb') if File.exist?('lib/app/models/apple.rb')

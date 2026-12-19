@@ -1,6 +1,18 @@
 require_relative '../test_helper'
 
 describe 'Rubee::CLI::Db' do
+  it 'runs the refresh token migration as part of db init' do
+    Rubee::SequelObject::DB.drop_table(:refresh_tokens) if Rubee::SequelObject::DB.tables.include?(:refresh_tokens)
+
+    previous_env = ENV['RACK_ENV']
+    ENV['RACK_ENV'] = 'test'
+    Rubee::CLI::Db.init([])
+
+    _(Rubee::SequelObject::DB.tables).must_include(:refresh_tokens)
+  ensure
+    ENV['RACK_ENV'] = previous_env
+  end
+
   describe 'when run db run:all with no ENV set' do
     it 'goes with no errors' do
       out = capture_stdout do

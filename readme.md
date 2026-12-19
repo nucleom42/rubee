@@ -542,7 +542,7 @@ end
 
 Before starting the server or running the test suite, ensure your database is initialized:
 ```bash
-rubee db init                         # ensures your database is created for each environment
+rubee db init                         # creates the database and built-in refresh token table
 RACK_ENV=test rubee db run:all        # runs all migrations for the test environment
 RACK_ENV=development rubee db run:all # runs all migrations for the development environment
 ```
@@ -1160,6 +1160,12 @@ rubee db run:create_users
 
 This creates the `users` table and seeds it with demo credentials — email `ok@ok.com`, password `password`. Customize `/db/create_users.rb` before running the migration if needed.
 
+DB-backed refresh tokens are enabled by default. The `rubee db init` command creates the
+`refresh_tokens` table as part of database initialization; no separate refresh token migration command is required.
+```bash
+rubee db init
+```
+
 ```ruby
 class UsersController < Rubee::BaseController
   include Rubee::AuthTokenable
@@ -1172,7 +1178,7 @@ class UsersController < Rubee::BaseController
 
   # POST /users/login
   def login
-    if authenticate!  # initializes @token_header
+    if authenticate!  # initializes @token_header (access + refresh cookies)
       response_with type: :redirect, to: "/users", headers: @token_header
     else
       @error = "Wrong email or password"
@@ -1204,6 +1210,25 @@ if authenticate! user_model: Client, login: :name, password: :digest_password
   response_with type: :redirect, to: "/clients", headers: @token_header
 end
 ```
+
+All auth settings are configurable per environment via `config.auth` in `config/base_configuration.rb`:
+
+```ruby
+Rubee::Configuration.setup(env = :development) do |config|
+  config.auth = {
+    key: "secret#{ENV['JWT_KEY']}",                # access token signing key
+    expire: 7_200,                                 # access token TTL in seconds (2 hours)
+    refresh_expire: 43_200,                        # refresh token TTL in seconds (12 hours)
+    refresh_cookie: 'rubee_refresh',               # refresh token cookie name
+    refresh_salt: "secret#{ENV['JWT_KEY']}refresh", # refresh token hash salt
+    env:,
+  }
+end
+```
+
+Every key is optional — omitted keys fall back to the defaults defined in `Rubee::AuthTokenable`.
+
+**Refresh tokens (default):** `authenticate!` issues a short-lived access token cookie (`jwt`) and a DB-backed rotating refresh token cookie (`rubee_refresh`). When the access token expires, `AuthTokenMiddleware` can transparently refresh and rotate tokens on the next request (if a valid refresh token is present), keeping the existing controller/API shape unchanged. `unauthenticate!` revokes the presented refresh token and clears both cookies. No additional configuration is required. The refresh token mechanism reuses the base auth secret material with a refresh-specific extension for token hashing/storage.
 
 [Back to content](#content)
 
