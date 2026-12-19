@@ -30,8 +30,10 @@ class CookieSamesiteMiddlewareTest < Minitest::Test
         'jwt=access-token; path=/; httponly; SameSite=Lax',
         'rubee_refresh=refresh-token; path=/; httponly; SameSite=Lax'
       ],
-      patched_headers['Set-Cookie']
+      patched_headers['set-cookie']
     )
+
+    refute_includes(patched_headers, 'Set-Cookie')
   end
 
   def test_patches_each_cookie_when_set_cookie_header_is_a_string
@@ -43,7 +45,9 @@ class CookieSamesiteMiddlewareTest < Minitest::Test
 
     assert_equal(
       "jwt=access-token; path=/; SameSite=Lax\nfoo=bar; path=/; SameSite=Lax",
-      patched_headers['Set-Cookie']
+      patched_headers['set-cookie']
     )
+
+    refute_includes(patched_headers, 'Set-Cookie')
   end
 end

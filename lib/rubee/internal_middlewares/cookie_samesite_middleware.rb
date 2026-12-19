@@ -7,11 +7,11 @@ module Rubee
     def call(env)
       status, headers, body = @app.call(env)
 
-      cookie_header = headers["Set-Cookie"] || headers["set-cookie"]
-      header_key = headers["Set-Cookie"] ? "Set-Cookie" : "set-cookie"
+      cookie_header = headers["set-cookie"] || headers["Set-Cookie"]
 
       if cookie_header
-        headers[header_key] = patch_cookies(cookie_header)
+        headers.delete("Set-Cookie")
+        headers["set-cookie"] = patch_cookies(cookie_header)
       end
 
       [status, headers, body]
