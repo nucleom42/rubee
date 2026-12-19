@@ -542,7 +542,7 @@ end
 
 Before starting the server or running the test suite, ensure your database is initialized:
 ```bash
-rubee db init                         # creates the database and built-in refresh token table
+rubee db init                         # creates the database, migration file, and refresh token table
 RACK_ENV=test rubee db run:all        # runs all migrations for the test environment
 RACK_ENV=development rubee db run:all # runs all migrations for the development environment
 ```
@@ -1161,7 +1161,8 @@ rubee db run:create_users
 This creates the `users` table and seeds it with demo credentials — email `ok@ok.com`, password `password`. Customize `/db/create_users.rb` before running the migration if needed.
 
 DB-backed refresh tokens are enabled by default. The `rubee db init` command creates the
-`refresh_tokens` table as part of database initialization; no separate refresh token migration command is required.
+`db/create_refresh_tokens.rb` migration file when it is missing and runs it to create the
+`refresh_tokens` table; no separate refresh token migration command is required.
 ```bash
 rubee db init
 ```

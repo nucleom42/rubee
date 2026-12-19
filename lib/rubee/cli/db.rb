@@ -32,6 +32,8 @@ module Rubee
         def init(_argv)
           ensure_database_exists(Rubee::Configuration.get_database_url)
           Rubee::SequelObject.reconnect!
+          migration_path = ensure_refresh_tokens_migration
+          load migration_path unless defined?(CreateRefreshTokens)
           CreateRefreshTokens.new.call
         end
 
@@ -222,6 +224,21 @@ module Rubee
           else
             color_puts("Unsupported database type: #{db_url}", color: :red)
           end
+        end
+
+        def ensure_refresh_tokens_migration
+          migration_path = File.join(Rubee::APP_ROOT, Rubee::LIB, 'db/create_refresh_tokens.rb')
+          source_path = File.join(Rubee::ROOT_PATH, 'lib/db/create_refresh_tokens.rb')
+          ensure_migration_file(source_path, migration_path)
+        end
+
+        def ensure_migration_file(source_path, migration_path)
+          return migration_path if File.exist?(migration_path)
+
+          FileUtils.mkdir_p(File.dirname(migration_path))
+          FileUtils.cp(source_path, migration_path)
+          color_puts('db/create_refresh_tokens.rb created', color: :green)
+          migration_path
         end
       end
     end

@@ -1,6 +1,19 @@
 require_relative '../test_helper'
+require 'tmpdir'
 
 describe 'Rubee::CLI::Db' do
+  it 'copies the refresh token migration when a project does not have it' do
+    Dir.mktmpdir do |target_dir|
+      migration_path = File.join(target_dir, 'db/create_refresh_tokens.rb')
+      source_path = File.join(Rubee::ROOT_PATH, 'lib/db/create_refresh_tokens.rb')
+
+      Rubee::CLI::Db.send(:ensure_migration_file, source_path, migration_path)
+
+      _(File.exist?(migration_path)).must_equal(true)
+      _(File.read(migration_path)).must_include('class CreateRefreshTokens')
+    end
+  end
+
   it 'runs the refresh token migration as part of db init' do
     Rubee::SequelObject::DB.drop_table(:refresh_tokens) if Rubee::SequelObject::DB.tables.include?(:refresh_tokens)
 
