@@ -90,6 +90,7 @@ module Rubee
           FileUtils.mkdir_p("#{target_dir}/db")
           FileUtils.cp("#{source_dir}/db/structure.rb", "#{target_dir}/db/structure.rb")
           FileUtils.cp("#{source_dir}/db/create_users.rb", "#{target_dir}/db/create_users.rb")
+          FileUtils.cp("#{source_dir}/db/create_refresh_tokens.rb", "#{target_dir}/db/create_refresh_tokens.rb")
         end
 
         def setup_gemfile(target_dir)

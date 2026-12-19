@@ -1,13 +1,12 @@
 require_relative File.join(__dir__, 'middlewarable')
-require_relative '../../../db/create_refresh_tokens'
 
 module Rubee
   module AuthTokenable
     # Defaults. Override them in config/base_configuration.rb, e.g.
-    #   config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 3600, env: }
+    #   config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 7200, env: }
     KEY = "secret#{ENV['JWT_KEY']}#{Date.today}".freeze unless defined?(KEY)
-    EXPIRE = 3600 unless defined?(EXPIRE)
-    REFRESH_EXPIRE = 2_592_000 unless defined?(REFRESH_EXPIRE) # 30 days
+    EXPIRE = 7_200 unless defined?(EXPIRE) # 2 hours
+    REFRESH_EXPIRE = 43_200 unless defined?(REFRESH_EXPIRE) # 12 hours
     REFRESH_COOKIE = 'rubee_refresh'.freeze unless defined?(REFRESH_COOKIE)
     REFRESH_SALT = "secret#{ENV['JWT_KEY']}refresh".freeze unless defined?(REFRESH_SALT)
 
@@ -37,10 +36,6 @@ module Rubee
 
     def self.refresh_token_hash(raw)
       Digest::SHA256.hexdigest("#{refresh_salt}#{raw}")
-    end
-
-    def self.ensure_refresh_tokens_table!
-      CreateRefreshTokens.new.call
     end
 
     def self.included(base)
@@ -103,7 +98,6 @@ module Rubee
 
         # Fallback: resolve from valid refresh token (e.g. after seamless refresh)
         begin
-          ensure_refresh_tokens_table!
           if (refresh_token_string = @request.cookies[AuthTokenable.refresh_cookie])
             refresh_token_record =
               Rubee::SequelObject::DB[:refresh_tokens].where(token_hash: refresh_token_hash(refresh_token_string)).first || {}
@@ -178,7 +172,6 @@ module Rubee
       end
 
       def issue_refresh_token!(user:, user_model:, login:)
-        ensure_refresh_tokens_table!
         raw = SecureRandom.hex(32)
         now = Time.now
         login_value = (params[login] || user.send(login)).to_s
@@ -200,7 +193,6 @@ module Rubee
       end
 
       def refresh_access_token!
-        ensure_refresh_tokens_table!
         raw = @request.cookies[AuthTokenable.refresh_cookie]
         return false unless raw
 
@@ -230,7 +222,6 @@ module Rubee
       end
 
       def revoke_refresh_token_from_request!
-        ensure_refresh_tokens_table!
         raw = @request.cookies[AuthTokenable.refresh_cookie]
         return unless raw
 
@@ -266,9 +257,6 @@ module Rubee
         AuthTokenable.refresh_token_hash(raw)
       end
 
-      def ensure_refresh_tokens_table!
-        AuthTokenable.ensure_refresh_tokens_table!
-      end
     end
 
     module ClassMethods
@@ -289,9 +277,6 @@ module Rubee
         AuthTokenable.refresh_token_hash(raw)
       end
 
-      def ensure_refresh_tokens_table!
-        AuthTokenable.ensure_refresh_tokens_table!
-      end
     end
   end
 end

@@ -31,6 +31,8 @@ module Rubee
 
         def init(_argv)
           ensure_database_exists(Rubee::Configuration.get_database_url)
+          Rubee::SequelObject.reconnect!
+          CreateRefreshTokens.new.call
         end
 
         def structure(_argv)

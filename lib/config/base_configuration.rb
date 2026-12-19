@@ -12,7 +12,7 @@ Rubee::Configuration.setup(env = :development) do |config|
   # config.logger = { logger: MyLogger, env: }
 
   ## configure JWT auth (all keys are optional; defaults come from Rubee::AuthTokenable)
-  # config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 3600, refresh_expire: 2_592_000,
+  # config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 7_200, refresh_expire: 43_200,
   #                 refresh_cookie: 'rubee_refresh', refresh_salt: "secret#{ENV['JWT_KEY']}refresh", env: }
 
   ## configure db write retries
@@ -35,7 +35,7 @@ Rubee::Configuration.setup(env = :test) do |config|
   # config.logger = { logger: MyLogger, env: }
 
   ## configure JWT auth (all keys are optional; defaults come from Rubee::AuthTokenable)
-  # config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 3600, refresh_expire: 2_592_000,
+  # config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 7_200, refresh_expire: 43_200,
   #                 refresh_cookie: 'rubee_refresh', refresh_salt: "secret#{ENV['JWT_KEY']}refresh", env: }
 
   ## configure db write retries
@@ -58,7 +58,7 @@ Rubee::Configuration.setup(env = :production) do |config|
   # config.logger = { logger: MyLogger, env: }
 
   ## configure JWT auth (all keys are optional; defaults come from Rubee::AuthTokenable)
-  # config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 3600, refresh_expire: 2_592_000,
+  # config.auth = { key: "secret#{ENV['JWT_KEY']}", expire: 7_200, refresh_expire: 43_200,
   #                 refresh_cookie: 'rubee_refresh', refresh_salt: "secret#{ENV['JWT_KEY']}refresh", env: }
 
   ## configure db write retries

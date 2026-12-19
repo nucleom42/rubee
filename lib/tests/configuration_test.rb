@@ -62,5 +62,42 @@ describe 'Configuration' do
         end
       end
     end
+
+    it 'uses configured expirations and falls back to default auth values' do
+      original = Rubee::Configuration.auth.dup
+      raw_token = 'raw-refresh-token'
+
+      begin
+        Rubee::Configuration.setup(env = :test) do |config|
+          config.auth = {
+            expire: 90,
+            refresh_expire: 180,
+            env:,
+          }
+        end
+
+        _(Rubee::AuthTokenable.expire).must_equal(90)
+        _(Rubee::AuthTokenable.refresh_expire).must_equal(180)
+        _(Rubee::AuthTokenable.key).must_equal(Rubee::AuthTokenable::KEY)
+        _(Rubee::AuthTokenable.refresh_cookie).must_equal(Rubee::AuthTokenable::REFRESH_COOKIE)
+        _(Rubee::AuthTokenable.refresh_salt).must_equal(Rubee::AuthTokenable::REFRESH_SALT)
+        _(
+          Rubee::AuthTokenable.refresh_token_hash(raw_token)
+        ).must_equal(Digest::SHA256.hexdigest("#{Rubee::AuthTokenable::REFRESH_SALT}#{raw_token}"))
+
+        Rubee::Configuration.setup(env = :test) do |config|
+          config.auth = { refresh_salt: 'configured-salt', env: }
+        end
+
+        _(Rubee::AuthTokenable.refresh_salt).must_equal('configured-salt')
+        _(
+          Rubee::AuthTokenable.refresh_token_hash(raw_token)
+        ).must_equal(Digest::SHA256.hexdigest("configured-salt#{raw_token}"))
+      ensure
+        Rubee::Configuration.setup(env = :test) do |config|
+          config.auth = original.merge(env:)
+        end
+      end
+    end
   end
 end

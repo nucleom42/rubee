@@ -542,7 +542,7 @@ end
 
 Before starting the server or running the test suite, ensure your database is initialized:
 ```bash
-rubee db init                         # ensures your database is created for each environment
+rubee db init                         # creates the database and built-in refresh token table
 RACK_ENV=test rubee db run:all        # runs all migrations for the test environment
 RACK_ENV=development rubee db run:all # runs all migrations for the development environment
 ```
@@ -1160,11 +1160,11 @@ rubee db run:create_users
 
 This creates the `users` table and seeds it with demo credentials — email `ok@ok.com`, password `password`. Customize `/db/create_users.rb` before running the migration if needed.
 
-For DB-backed refresh tokens (enabled by default in the current ru.Bee version), run the refresh token migration:
+DB-backed refresh tokens are enabled by default. The `rubee db init` command creates the
+`refresh_tokens` table as part of database initialization; no separate refresh token migration command is required.
 ```bash
-rubee db run:create_refresh_tokens
+rubee db init
 ```
-The framework will also auto-create the `refresh_tokens` table on demand if it is missing.
 
 ```ruby
 class UsersController < Rubee::BaseController
@@ -1217,8 +1217,8 @@ All auth settings are configurable per environment via `config.auth` in `config/
 Rubee::Configuration.setup(env = :development) do |config|
   config.auth = {
     key: "secret#{ENV['JWT_KEY']}",                # access token signing key
-    expire: 3600,                                  # access token TTL in seconds
-    refresh_expire: 2_592_000,                     # refresh token TTL in seconds (30 days)
+    expire: 7_200,                                 # access token TTL in seconds (2 hours)
+    refresh_expire: 43_200,                        # refresh token TTL in seconds (12 hours)
     refresh_cookie: 'rubee_refresh',               # refresh token cookie name
     refresh_salt: "secret#{ENV['JWT_KEY']}refresh", # refresh token hash salt
     env:,

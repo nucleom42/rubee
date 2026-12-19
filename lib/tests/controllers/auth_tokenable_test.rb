@@ -58,7 +58,8 @@ class AuthTokenableTest < Minitest::Test
 
   def setup
     Rubee::Autoload.call
-    ensure_refresh_tokens_table!
+    CreateUsers.new.call
+    Rubee::CLI::Db.init([])
     clear_auth_data!
 
     Rubee::Router.draw do |route|
@@ -239,10 +240,6 @@ class AuthTokenableTest < Minitest::Test
   end
 
   private
-
-  def ensure_refresh_tokens_table!
-    Rubee::AuthTokenable.ensure_refresh_tokens_table!
-  end
 
   def clear_auth_data!
     Rubee::SequelObject::DB[:refresh_tokens].delete if Rubee::SequelObject::DB.tables.include?(:refresh_tokens)

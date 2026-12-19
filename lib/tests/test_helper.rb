@@ -3,9 +3,9 @@ Bundler.require(:test)
 
 require 'simplecov'
 SimpleCov.start do
-  add_filter %r{^/lib/db/}
-  add_filter %r{^/lib/inits/}
-  add_filter %r{^/lib/tests/}
+  skip %r{^/lib/db/}
+  skip %r{^/lib/inits/}
+  skip %r{^/lib/tests/}
 end
 
 require 'minitest/autorun'
