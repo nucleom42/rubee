@@ -21,8 +21,9 @@ module Rubee
 
     def patch_cookies(cookies)
       is_dev = ENV['RACK_ENV'] == 'development' || ENV['RACK_ENV'].nil?
+      cookie_values = Array(cookies).flat_map { |cookie| cookie.to_s.split("\n") }
 
-      cookies.split("\n").map do |cookie|
+      patched_cookies = cookie_values.map do |cookie|
         cookie = cookie.gsub(/;\s*secure/i, "") if is_dev
 
         unless cookie.downcase.include?("samesite")
@@ -30,7 +31,9 @@ module Rubee
         end
 
         cookie
-      end.join("\n")
+      end
+
+      cookies.is_a?(Array) ? patched_cookies : patched_cookies.join("\n")
     end
   end
 end
