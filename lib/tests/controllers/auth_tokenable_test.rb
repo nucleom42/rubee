@@ -178,6 +178,25 @@ class AuthTokenableTest < Minitest::Test
     assert_equal(401, last_response.status)
   end
 
+  def test_logout_revokes_token_rotated_during_the_same_request
+    post('/test/login', { email: '9oU8S@example.com', password: '123456' })
+    original_refresh = cookie_value('rubee_refresh')
+    expired_jwt = expired_jwt_for(email: '9oU8S@example.com', klass: 'User')
+
+    clear_cookies
+    rack_mock_session.cookie_jar['jwt'] = expired_jwt
+    rack_mock_session.cookie_jar['rubee_refresh'] = original_refresh
+
+    post('/test/logout')
+
+    assert_equal(200, last_response.status)
+    assert_equal(2, Rubee::SequelObject::DB[:refresh_tokens].where { revoked_at !~ nil }.count)
+    assert_equal(0, Rubee::SequelObject::DB[:refresh_tokens].where(revoked_at: nil).count)
+
+    get('/test/show')
+    assert_equal(401, last_response.status)
+  end
+
   def test_custom_model_login_refresh_and_rotation
     post('/testtwo/login', { name: '9o@example.com', digest_password: '123456' })
     old_refresh = cookie_value('rubee_refresh')

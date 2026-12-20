@@ -136,8 +136,8 @@ module Rubee
         authentificate!(**args)
       end
 
-      def unauthentificate!(user_model: ::User, login: :email, password: :password)
-        revoke_refresh_token_from_request!
+      def unauthentificate!(user_model: nil, login: :email, password: :password)
+        revoke_refresh_tokens_from_request!
         @request.env['rack.session']['authentificated'] = nil if @request.env['rack.session']&.[]('authentificated')
 
         remove_instance_variable(:@authentificated_user) if defined?(@authentificated_user)
@@ -221,12 +221,20 @@ module Rubee
         false
       end
 
-      def revoke_refresh_token_from_request!
-        raw = @request.cookies[AuthTokenable.refresh_cookie]
-        return unless raw
+      def revoke_refresh_tokens_from_request!
+        raw_tokens = [@request.cookies[AuthTokenable.refresh_cookie]]
+        refreshed_headers = @request.env.delete('rubee.auth_refreshed_set_cookie')
+
+        raw_tokens.concat(
+          Array(refreshed_headers).flat_map { |header| header.to_s.split("\n") }.filter_map do |cookie|
+            cookie[/\A#{Regexp.escape(AuthTokenable.refresh_cookie)}=([^;]+)/, 1]
+          end,
+        )
+        raw_tokens = raw_tokens.compact.uniq
+        return if raw_tokens.empty?
 
         Rubee::SequelObject::DB[:refresh_tokens]
-          .where(token_hash: refresh_token_hash(raw), revoked_at: nil)
+          .where(token_hash: raw_tokens.map { |token| refresh_token_hash(token) }, revoked_at: nil)
           .update(revoked_at: Time.now, updated: Time.now)
       rescue StandardError
         nil
