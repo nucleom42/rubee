@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Server logs</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 2rem; color: #202124; }
+      h1 { margin-bottom: 1rem; }
+      form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; align-items: center; }
+      input, select, button { padding: .55rem; border: 1px solid #ccc; border-radius: 5px; }
+      button { cursor: pointer; background: #202124; color: white; }
+      button[aria-pressed="true"] { background: #137333; }
+      button:disabled { cursor: not-allowed; opacity: .5; }
+      #poll { margin-left: auto; }
+      .pagination { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 1rem 0; }
+      .page { min-width: 5rem; text-align: center; }
+      details { margin-top: .35rem; }
+      summary { cursor: pointer; color: #555; }
+      pre.details { background: #f6f8fa; border-radius: 4px; padding: .75rem; overflow: auto; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border-bottom: 1px solid #eee; padding: .6rem; text-align: left; vertical-align: top; }
+      td.message { white-space: pre-wrap; max-width: 60rem; }
+      .error, .critical { color: #b00020; font-weight: 600; }
+      .warn { color: #9a6700; font-weight: 600; }
+      pre { margin: 0; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Server logs</h1>
+    <form id="filters">
+      <select name="severity"><option value="">All levels</option><option>debug</option><option>info</option><option>warn</option><option>error</option><option>critical</option></select>
+      <input name="query" placeholder="Search message">
+      <input name="from" type="date" aria-label="From date">
+      <input name="to" type="date" aria-label="To date">
+      <button type="button" id="clear-dates">Clear dates</button>
+      <button type="submit">Filter</button>
+      <label for="poll-interval">Poll every</label>
+      <input id="poll-interval" type="number" min="1" value="5" aria-label="Poll interval in seconds" style="width: 4rem">
+      <span>sec</span>
+      <button type="button" id="poll" aria-pressed="false">Poll</button>
+    </form>
+    <div class="pagination" aria-label="Log pagination">
+      <button type="button" id="previous-page" disabled>Previous</button>
+      <span class="page" id="page-number">Page 1</span>
+      <select id="page-size" aria-label="Logs per page">
+        <% page_sizes.each do |size| %>
+          <option value="<%= size %>"<%= ' selected' if size == default_page_size %>><%= size %> per page</option>
+        <% end %>
+      </select>
+      <button type="button" id="next-page" disabled>Next</button>
+    </div>
+    <table><thead><tr><th>Time</th><th>Level</th><th>Message</th><th>Source</th><th>Request</th><th>Details</th></tr></thead><tbody id="rows"></tbody></table>
+    <script>
+      const form = document.getElementById('filters');
+      const rows = document.getElementById('rows');
+      const pollButton = document.getElementById('poll');
+      const previousPage = document.getElementById('previous-page');
+      const nextPage = document.getElementById('next-page');
+      const pageNumber = document.getElementById('page-number');
+      const pageSizeSelect = document.getElementById('page-size');
+      let page = 0;
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      let pollTimer;
+      const details = log => {
+        const context = log.context || {};
+        const trace = context.backtrace;
+        if (!trace && !context.exception) return '<span>—</span>';
+        const content = trace ? (Array.isArray(trace) ? trace.join('\n') : trace) : context.exception;
+        return `<details><summary>Stack trace</summary><pre class="details">${esc(content)}</pre></details>`;
+      };
+      async function load() {
+        const params = new URLSearchParams(new FormData(form));
+        const pageSize = Number(pageSizeSelect.value);
+        params.set('limit', String(pageSize));
+        params.set('offset', String(page * pageSize));
+        const response = await fetch('<%= api_path %>?' + params);
+        if (!response.ok) { rows.innerHTML = '<tr><td colspan="6">Unable to load logs</td></tr>'; return; }
+        const body = await response.json();
+        const logs = body.logs || [];
+        rows.innerHTML = logs.map(log => `<tr><td>${esc(log.created)}</td><td class="${esc(log.severity)}">${esc(log.severity)}</td><td class="message"><pre>${esc(log.message)}</pre></td><td>${esc(log.source)}${log.method ? '.' + esc(log.method) : ''}</td><td>${esc(log.request_method)} ${esc(log.path)}${log.status ? ' (' + esc(log.status) + ')' : ''}</td><td>${details(log)}</td></tr>`).join('');
+        pageNumber.textContent = `Page ${page + 1}`;
+        previousPage.disabled = page === 0;
+        nextPage.disabled = logs.length < pageSize;
+      }
+      form.addEventListener('submit', event => { event.preventDefault(); page = 0; load(); });
+      pageSizeSelect.addEventListener('change', () => { page = 0; load(); });
+      previousPage.addEventListener('click', () => { if (page > 0) { page -= 1; load(); } });
+      nextPage.addEventListener('click', () => { page += 1; load(); });
+      document.getElementById('clear-dates').addEventListener('click', () => {
+        form.elements.from.value = '';
+        form.elements.to.value = '';
+        page = 0;
+        load();
+      });
+      pollButton.addEventListener('click', () => {
+        const polling = pollButton.getAttribute('aria-pressed') === 'true';
+        pollButton.setAttribute('aria-pressed', String(!polling));
+        pollButton.textContent = polling ? 'Poll' : 'Polling…';
+        clearInterval(pollTimer);
+        if (!polling) {
+          load();
+          const seconds = Math.max(1, Number(document.getElementById('poll-interval').value) || 5);
+          pollTimer = setInterval(load, seconds * 1000);
+        }
+      });
+      load();
+    </script>
+  </body>
+</html>

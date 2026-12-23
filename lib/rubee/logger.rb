@@ -2,27 +2,38 @@ module Rubee
   class Logger
     class << self
       def warn(message:, **options, &block)
-        out.warn(message:, **options, &block)
+        emit(:warn, message:, **options, &block)
       end
 
       def error(message:, **options, &block)
-        out.error(message:, **options, &block)
+        emit(:error, message:, **options, &block)
       end
 
       def critical(message:, **options, &block)
-        out.critical(message:, **options, &block)
+        emit(:critical, message:, **options, &block)
       end
 
       def info(message:, **options, &block)
-        out.info(message:, **options, &block)
+        emit(:info, message:, **options, &block)
       end
 
       def debug(object:, **options, &block)
-        out.debug(object:, **options, &block)
+        emit(:debug, object:, **options, &block)
       end
 
       def out
         Rubee::Configuration.get_logger || Stdout
+      end
+
+      private
+
+      def emit(level, message: nil, object: nil, **options, &block)
+        value = message || object.inspect
+        out.public_send(level, **(message ? { message:, **options } : { object:, **options }), &block)
+        Rubee::LogStore.record(level:, message: value, context: options)
+      rescue StandardError
+        # Logging must never break the request it is observing.
+        nil
       end
     end
   end

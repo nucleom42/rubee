@@ -20,10 +20,11 @@ module Rubee
     RUBEE_SUPPORT = { "Rubee::Support::Hash" => Hash, "Rubee::Support::String" => String }
   end
 
-  VERSION = '3.1.3'
+  VERSION = '3.2.0'
 
   require_relative 'rubee/router'
   require_relative 'rubee/logger'
+  require_relative 'rubee/log_store'
   require_relative 'rubee/generator'
   require_relative 'rubee/features'
   require_relative 'rubee/autoload'
@@ -35,6 +36,7 @@ module Rubee
 
     def initialize
       Autoload.call
+      require_relative 'rubee/controllers/logs_controller'
     end
 
     def call(env)
@@ -66,7 +68,7 @@ module Rubee
     end
 
     def middlewares
-      ([Rubee::CookieSamesiteMiddleware] + Rubee::Configuration.middlewares).uniq
+      ([Rubee::CookieSamesiteMiddleware, Rubee::RequestLogMiddleware] + Rubee::Configuration.middlewares).uniq
     end
 
     private
@@ -76,6 +78,11 @@ module Rubee
         route.get('/images/{path}', to: 'base#image', namespace: 'Rubee')
         route.get('/js/{path}', to: 'base#js', namespace: 'Rubee')
         route.get('/css/{path}', to: 'base#css', namespace: 'Rubee')
+        dashboard_path = Rubee::Configuration.logging.fetch(:dashboard_path, '/rubee/logs').to_s
+        dashboard_path = "/#{dashboard_path}" unless dashboard_path.start_with?('/')
+        dashboard_path = dashboard_path.chomp('/')
+        route.get(dashboard_path, to: 'logs#dashboard', namespace: 'Rubee')
+        route.get("#{dashboard_path}/api", to: 'logs#index', namespace: 'Rubee')
       end
     end
   end

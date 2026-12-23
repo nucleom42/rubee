@@ -35,6 +35,9 @@ module Rubee
           migration_path = ensure_refresh_tokens_migration
           load migration_path unless defined?(CreateRefreshTokens)
           CreateRefreshTokens.new.call
+          logs_migration_path = ensure_rubee_logs_migration
+          load logs_migration_path unless defined?(CreateRubeeLogs)
+          CreateRubeeLogs.new.call
         end
 
         def structure(_argv)
@@ -229,6 +232,12 @@ module Rubee
         def ensure_refresh_tokens_migration
           migration_path = File.join(Rubee::APP_ROOT, Rubee::LIB, 'db/create_refresh_tokens.rb')
           source_path = File.join(Rubee::ROOT_PATH, 'lib/db/create_refresh_tokens.rb')
+          ensure_migration_file(source_path, migration_path)
+        end
+
+        def ensure_rubee_logs_migration
+          migration_path = File.join(Rubee::APP_ROOT, Rubee::LIB, 'db/create_rubee_logs.rb')
+          source_path = File.join(Rubee::ROOT_PATH, 'lib/db/create_rubee_logs.rb')
           ensure_migration_file(source_path, migration_path)
         end
 
