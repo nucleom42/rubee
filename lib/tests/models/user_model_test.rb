@@ -256,6 +256,10 @@ describe 'User model' do
   end
 
   describe '.first' do
+    before do
+      User.destroy_all(cascade: true)
+    end
+
     after do
       User.destroy_all(cascade: true)
     end
