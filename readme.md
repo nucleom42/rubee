@@ -2126,6 +2126,203 @@ require_relative 'inits/middlewares/my_middleware'
 config.middlewares = { middlewares: [MyMiddleware], env: }
 ```
 
+## Server logs dashboard
+
+ru.Bee can persist structured application events and every Rack request in the
+`rubee_logs` table. It includes an ERB dashboard with filtering, pagination,
+polling, retention, and a modal exception stack-trace viewer.
+
+### Configuration
+
+```ruby
+Rubee::Configuration.setup(:production) do |config|
+  config.logging = {
+    env: :production,
+    enabled: true,
+    request_logging: true,
+    retention_days: 30,
+    levels: %i[debug info warn error critical],
+    dashboard_path: '/admin/logs',
+    dashboard_login_path: '/admin/login',
+    dashboard_authorizer: ->(request) { authorized_admin?(request) },
+    page_sizes: [25, 50, 100, 250, 500],
+    default_page_size: 100,
+  }
+end
+```
+
+`enabled: false` disables database registration for request and explicit logs.
+`request_logging: false` disables only automatic request entries. Console
+logging remains available. The default retention is 30 days, and the default
+page sizes are `[25, 50, 100, 250, 500]` with 100 selected.
+
+The dashboard requires a callable `dashboard_authorizer`. Unauthorized HTML
+requests redirect to `dashboard_login_path`; API requests return HTTP 403.
+
+### Example application integration
+
+Keep authorization in an application service rather than placing JWT logic
+directly in the configuration file:
+
+```ruby
+# app/services/platform_admin_authorizer.rb
+class PlatformAdminAuthorizer
+  ADMIN_COOKIE = 'platform_admin_jwt'.freeze
+
+  def self.call(request)
+    token = request.cookies[ADMIN_COOKIE]
+    return false if token.to_s.empty?
+
+    payload = JWT.decode(token, Rubee::AuthTokenable::KEY, true, algorithm: 'HS256').first
+    email = payload['admin_email'] || payload.dig('admin', 'email')
+    expires_at = payload['exp'].to_i
+    allowed = ENV.fetch('PLATFORM_ADMIN_EMAILS', '').split(',').map { |value| value.strip.downcase }
+
+    expires_at > Time.now.to_i && allowed.include?(email.to_s.downcase)
+  rescue JWT::DecodeError, TypeError
+    false
+  end
+end
+```
+
+Because ru.Bee evaluates `config/base_configuration.rb` before it autoloads
+application services, require the service before using it in the configuration:
+
+```ruby
+# config/base_configuration.rb
+require_relative '../app/services/platform_admin_authorizer'
+```
+
+The explicit require is intentional and prevents an `uninitialized constant`
+error during application boot.
+
+Wire the service into the environment configuration:
+
+```ruby
+# config/base_configuration.rb
+Rubee::Configuration.setup(env = :production) do |config|
+  config.database_url = { url: ENV.fetch('DATABASE_URL'), env: }
+  config.logging = {
+    env:,
+    enabled: true,
+    request_logging: true,
+    retention_days: 30,
+    dashboard_path: '/admin/logs',
+    dashboard_login_path: '/admin/login',
+    dashboard_authorizer: PlatformAdminAuthorizer,
+    page_sizes: [25, 50, 100, 250, 500],
+    default_page_size: 100,
+  }
+end
+```
+
+Initialize the database before starting the application:
+
+```sh
+bundle exec rubee db init
+bundle exec puma -C config/puma.rb
+```
+
+The resulting endpoints are `/admin/logs` for the HTML dashboard and
+`/admin/logs/api` for JSON. For example:
+
+```sh
+curl -b 'platform_admin_jwt=YOUR_TOKEN' \
+  'http://localhost:7000/admin/logs/api?severity=error&limit=25&offset=0'
+```
+
+For a simple application without JWT authentication, the authorizer can be a
+small request check:
+
+```ruby
+dashboard_authorizer: ->(request) {
+  request.get_header('HTTP_X_LOG_TOKEN') == ENV['LOG_DASHBOARD_TOKEN']
+}
+```
+
+### Database setup
+
+Run this after installing ru.Bee:
+
+```sh
+bundle exec rubee db init
+```
+
+The command creates `rubee_logs` if it is missing.
+
+### Logging and request events
+
+Explicit events can be recorded with:
+
+```ruby
+Rubee::Logger.error(message: 'Payment failed', order_id: order.id)
+```
+
+When request logging is enabled, requests are stored as `info` for statuses
+below 400, `warn` for 400–499, and `error` for 500 and above. Logging failures
+are swallowed so they cannot break application requests.
+
+### Routes and API
+
+The default routes are:
+
+```text
+GET /rubee/logs
+GET /rubee/logs/api
+```
+
+`dashboard_path` changes both routes, for example to `/admin/logs` and
+`/admin/logs/api`. The API accepts `severity`, `query`, `from`, `to`, `limit`,
+and `offset`. The dashboard sends `limit` and `offset` for Previous/Next
+navigation and lets the user select the configured page size.
+
+### Stack traces
+
+Normal request rows do not have stack traces. The Details column shows a
+stack-trace modal only when the event context contains `backtrace` or
+`exception`. The request middleware captures an exception that propagates
+through it, including the exception class and the first 20 backtrace entries.
+
+To test it directly:
+
+```ruby
+app = ->(_env) { raise 'logging test failure' }
+middleware = Rubee::RequestLogMiddleware.new(app)
+
+begin
+  middleware.call('REQUEST_METHOD' => 'GET', 'PATH_INFO' => '/logging-test')
+rescue RuntimeError
+  # Expected.
+end
+```
+
+Then open the dashboard and filter for `error`. For a deterministic explicit
+event:
+
+```ruby
+begin
+  raise 'manual stack trace test'
+rescue => error
+  Rubee::Logger.error(
+    message: error.message,
+    exception: error.class.name,
+    backtrace: error.backtrace.first(20)
+  )
+end
+```
+
+### Retention and cleanup
+
+At most once per hour, request logging runs `Rubee::LogStore.purge!`, which
+deletes rows older than `retention_days`. A value less than or equal to zero
+disables deletion. Cleanup can also be run manually:
+
+```ruby
+Rubee::LogStore.purge!
+```
+
+Cleanup errors are ignored so they do not affect requests.
+
 ## Roadmap
 
 Please refer to the [Roadmap](https://github.com/nucleom42/rubee/blob/main/roadmap.md).

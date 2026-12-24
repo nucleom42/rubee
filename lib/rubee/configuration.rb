@@ -102,6 +102,31 @@ module Rubee
         @configuraiton[args[:app].to_sym][args[:env].to_sym][:logger] = args[:logger]
       end
 
+      def logging=(args)
+        args[:app] ||= :app
+        env = args[:env].to_sym
+        @configuraiton[args[:app].to_sym][env][:logging] = {
+          enabled: true,
+          retention_days: 30,
+          levels: %i[debug info warn error critical],
+          request_logging: true,
+          page_sizes: [25, 50, 100, 250, 500],
+          default_page_size: 100,
+        }.merge(args.reject { |key, _| %i[app env].include?(key) }.transform_keys(&:to_sym))
+      end
+
+      def logging(**args)
+        args[:app] ||= :app
+        @configuraiton[args[:app].to_sym][ENV['RACK_ENV']&.to_sym || :development][:logging] || {
+          enabled: true,
+          retention_days: 30,
+          levels: %i[debug info warn error critical],
+          request_logging: true,
+          page_sizes: [25, 50, 100, 250, 500],
+          default_page_size: 100,
+        }
+      end
+
       def auth=(args)
         args[:app] ||= :app
         args[:env] ||= ENV['RACK_ENV']&.to_sym || :development

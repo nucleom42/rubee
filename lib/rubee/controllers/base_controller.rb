@@ -102,9 +102,13 @@ module Rubee
     def render_template(file_name, locals = {}, **options)
       lib = Rubee::PROJECT_NAME == 'rubee' ? 'lib/' : ''
       path = "#{lib}#{options[:app_name] || 'app'}/views/#{file_name}.erb"
+      if !File.exist?(path) && options[:app_name].to_s == 'rubee'
+        path = File.join(Rubee::ROOT_PATH, 'lib/rubee/views', "#{file_name}.erb")
+      end
       erb_template = ERB.new(File.read(path))
-
-      erb_template.result(binding)
+      template_binding = binding
+      locals.each { |name, value| template_binding.local_variable_set(name.to_sym, value) }
+      erb_template.result(template_binding)
     end
 
     def websocket

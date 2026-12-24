@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Server logs</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 2rem; color: #202124; }
+      h1 { margin-bottom: 1rem; }
+      form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; align-items: center; }
+      input, select, button { padding: .55rem; border: 1px solid #ccc; border-radius: 5px; }
+      button { cursor: pointer; background: #202124; color: white; }
+      #filter { background: transparent; color: #202124; }
+      button[aria-pressed="true"] { background: #137333; }
+      button:disabled { cursor: not-allowed; opacity: .5; }
+      .poll-controls { margin-left: auto; display: flex; align-items: center; gap: .5rem; }
+      .pagination { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 1rem 0; }
+      .page { min-width: 5rem; text-align: center; }
+      th.details-column, td.details-column { width: 20%; min-width: 18rem; }
+      pre.details { background: #f6f8fa; border-radius: 4px; padding: .75rem; overflow-x: auto; white-space: pre; max-width: 100%; }
+      .trace-button { background: transparent; border: 0; color: #555; padding: 0; text-decoration: underline; }
+      dialog { border: 0; border-radius: 8px; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .3); padding: 0; width: min(80rem, 90vw); }
+      dialog::backdrop { background: rgba(0, 0, 0, .45); }
+      .trace-modal { padding: 1.25rem; }
+      .trace-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      .trace-modal-header h2 { margin: 0; }
+      .trace-close { background: transparent; color: #202124; border: 0; font-size: 1.5rem; padding: .25rem .5rem; }
+      pre.trace-content { background: #f6f8fa; border-radius: 4px; margin: 1rem 0 0; max-height: 70vh; overflow: auto; padding: 1rem; white-space: pre; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border-bottom: 1px solid #eee; padding: .6rem; text-align: left; vertical-align: top; }
+      td.message { white-space: pre-wrap; max-width: 60rem; }
+      .level { display: inline-block; padding: .2rem .5rem; border-radius: 4px; font-weight: 600; }
+      .level.debug { background: #f6f6f6; color: #202124; }
+      .level.info { background: #f6f6f6; color: #202124; }
+      .level.warn { background: #fff4cc; color: #8a5a00; }
+      .level.error { background: #ffe5e5; color: #b00020; }
+      .level.critical { background: #ffe5e5; color: #b00020; }
+      pre { margin: 0; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Server logs</h1>
+    <form id="filters">
+      <select name="severity"><option value="">All levels</option><option>debug</option><option>info</option><option>warn</option><option>error</option><option>critical</option></select>
+      <input name="query" placeholder="Search message">
+      <input name="from" type="date" aria-label="From date">
+      <input name="to" type="date" aria-label="To date">
+      <button type="button" id="clear-dates">Clear dates</button>
+      <button type="submit" id="filter">Filter</button>
+      <span class="poll-controls">
+        <label for="poll-interval">Poll every</label>
+        <input id="poll-interval" type="number" min="1" value="5" aria-label="Poll interval in seconds" style="width: 4rem">
+        <span>sec</span>
+        <button type="button" id="poll" aria-pressed="false">Poll</button>
+      </span>
+    </form>
+    <div class="pagination" aria-label="Log pagination">
+      <button type="button" id="previous-page" disabled>Previous</button>
+      <span class="page" id="page-number">Page 1</span>
+      <select id="page-size" aria-label="Logs per page">
+        <% page_sizes.each do |size| %>
+          <option value="<%= size %>"<%= ' selected' if size == default_page_size %>><%= size %> per page</option>
+        <% end %>
+      </select>
+      <button type="button" id="next-page" disabled>Next</button>
+    </div>
+    <table><thead><tr><th>Time</th><th>Level</th><th>Message</th><th>Source</th><th>Request</th><th class="details-column">Details</th></tr></thead><tbody id="rows"></tbody></table>
+    <dialog id="trace-modal">
+      <div class="trace-modal">
+        <div class="trace-modal-header"><h2>Stack trace</h2><button type="button" class="trace-close" id="trace-close" aria-label="Close">&times;</button></div>
+        <pre class="trace-content" id="trace-content"></pre>
+      </div>
+    </dialog>
+    <script>
+      const form = document.getElementById('filters');
+      const rows = document.getElementById('rows');
+      const pollButton = document.getElementById('poll');
+      const previousPage = document.getElementById('previous-page');
+      const nextPage = document.getElementById('next-page');
+      const pageNumber = document.getElementById('page-number');
+      const pageSizeSelect = document.getElementById('page-size');
+      const traceModal = document.getElementById('trace-modal');
+      const traceContent = document.getElementById('trace-content');
+      let page = 0;
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      let pollTimer;
+      const details = log => {
+        const context = log.context || {};
+        const trace = context.backtrace;
+        if (!trace && !context.exception) return '<span>—</span>';
+        const content = trace ? (Array.isArray(trace) ? trace.join('\n') : trace) : context.exception;
+        return `<button type="button" class="trace-button" data-trace="${esc(content)}">View stack trace</button>`;
+      };
+      async function load() {
+        const params = new URLSearchParams(new FormData(form));
+        const pageSize = Number(pageSizeSelect.value);
+        params.set('limit', String(pageSize));
+        params.set('offset', String(page * pageSize));
+        const response = await fetch('<%= api_path %>?' + params);
+        if (!response.ok) { rows.innerHTML = '<tr><td colspan="6">Unable to load logs</td></tr>'; return; }
+        const body = await response.json();
+        const logs = body.logs || [];
+        rows.innerHTML = logs.map(log => `<tr><td>${esc(log.created)}</td><td><span class="level ${esc(log.severity)}">${esc(log.severity)}</span></td><td class="message"><pre>${esc(log.message)}</pre></td><td>${esc(log.source)}${log.method ? '.' + esc(log.method) : ''}</td><td>${esc(log.request_method)} ${esc(log.path)}${log.status ? ' (' + esc(log.status) + ')' : ''}</td><td class="details-column">${details(log)}</td></tr>`).join('');
+        pageNumber.textContent = `Page ${page + 1}`;
+        previousPage.disabled = page === 0;
+        nextPage.disabled = logs.length < pageSize;
+      }
+      form.addEventListener('submit', event => { event.preventDefault(); page = 0; load(); });
+      pageSizeSelect.addEventListener('change', () => { page = 0; load(); });
+      rows.addEventListener('click', event => {
+        const button = event.target.closest('.trace-button');
+        if (!button) return;
+        traceContent.textContent = button.dataset.trace || '';
+        traceModal.showModal();
+      });
+      document.getElementById('trace-close').addEventListener('click', () => traceModal.close());
+      traceModal.addEventListener('click', event => { if (event.target === traceModal) traceModal.close(); });
+      previousPage.addEventListener('click', () => { if (page > 0) { page -= 1; load(); } });
+      nextPage.addEventListener('click', () => { page += 1; load(); });
+      document.getElementById('clear-dates').addEventListener('click', () => {
+        form.elements.from.value = '';
+        form.elements.to.value = '';
+        page = 0;
+        load();
+      });
+      pollButton.addEventListener('click', () => {
+        const polling = pollButton.getAttribute('aria-pressed') === 'true';
+        pollButton.setAttribute('aria-pressed', String(!polling));
+        pollButton.textContent = polling ? 'Poll' : 'Polling…';
+        clearInterval(pollTimer);
+        if (!polling) {
+          load();
+          const seconds = Math.max(1, Number(document.getElementById('poll-interval').value) || 5);
+          pollTimer = setInterval(load, seconds * 1000);
+        }
+      });
+      load();
+    </script>
+  </body>
+</html>
