@@ -12,7 +12,7 @@
       button { cursor: pointer; background: #202124; color: white; }
       button[aria-pressed="true"] { background: #137333; }
       button:disabled { cursor: not-allowed; opacity: .5; }
-      #poll { margin-left: auto; }
+      .poll-controls { margin-left: auto; display: flex; align-items: center; gap: .5rem; }
       .pagination { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 1rem 0; }
       .page { min-width: 5rem; text-align: center; }
       details { margin-top: .35rem; }
@@ -35,10 +35,12 @@
       <input name="to" type="date" aria-label="To date">
       <button type="button" id="clear-dates">Clear dates</button>
       <button type="submit">Filter</button>
-      <label for="poll-interval">Poll every</label>
-      <input id="poll-interval" type="number" min="1" value="5" aria-label="Poll interval in seconds" style="width: 4rem">
-      <span>sec</span>
-      <button type="button" id="poll" aria-pressed="false">Poll</button>
+      <span class="poll-controls">
+        <label for="poll-interval">Poll every</label>
+        <input id="poll-interval" type="number" min="1" value="5" aria-label="Poll interval in seconds" style="width: 4rem">
+        <span>sec</span>
+        <button type="button" id="poll" aria-pressed="false">Poll</button>
+      </span>
     </form>
     <div class="pagination" aria-label="Log pagination">
       <button type="button" id="previous-page" disabled>Previous</button>

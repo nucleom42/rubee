@@ -53,7 +53,7 @@ class LogsControllerTest < Minitest::Test
     assert_includes(last_response.body, '<input name="to" type="date"')
     assert_includes(last_response.body, 'id="clear-dates"')
     assert_includes(last_response.body, 'id="poll"')
-    assert_includes(last_response.body, 'setInterval(load, 5000)')
+    assert_includes(last_response.body, 'seconds * 1000')
     assert_includes(last_response.body, 'id="previous-page"')
     assert_includes(last_response.body, 'id="next-page"')
     assert_includes(last_response.body, "params.set('limit', String(pageSize))")
@@ -69,7 +69,7 @@ class LogsControllerTest < Minitest::Test
   end
 
   def test_log_api_uses_same_authorization_and_custom_path
-    get('/internal/logs/api?severity=error', {}, { 'HTTP_X_LOG_TOKEN' => 'test-token' })
+    get('/internal/logs/api?severity=error&query=log-entry-that-does-not-exist', {}, { 'HTTP_X_LOG_TOKEN' => 'test-token' })
 
     assert_equal(200, last_response.status)
     assert_equal({ 'logs' => [], 'count' => 0 }, JSON.parse(last_response.body))
