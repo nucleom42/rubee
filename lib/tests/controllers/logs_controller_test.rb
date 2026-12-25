@@ -64,6 +64,8 @@ class LogsControllerTest < Minitest::Test
     assert_includes(last_response.body, 'View stack trace')
     assert_includes(last_response.body, 'traceModal.showModal()')
     assert_includes(last_response.body, 'context.backtrace')
+    assert_includes(last_response.body, 'request_params')
+    assert_includes(last_response.body, 'response_params')
     assert_includes(last_response.body, '<th class="details-column">Details</th>')
     assert_includes(last_response.body, 'id="filter"')
     assert_includes(last_response.body, '.level.error')

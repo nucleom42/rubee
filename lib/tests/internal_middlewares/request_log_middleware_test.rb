@@ -31,4 +31,29 @@ class RequestLogMiddlewareTest < Minitest::Test
     end
     assert_equal(0, calls)
   end
+
+  def test_request_logs_include_endpoint_and_request_response_details
+    Rubee::Configuration.setup(:test) do |config|
+      config.logging = { env: :test, enabled: true, request_logging: true }
+    end
+    captured = nil
+    app = ->(_) { [200, { 'Content-Type' => 'application/json' }, ['{"ok":true}']] }
+    env = {
+      'REQUEST_METHOD' => 'POST',
+      'PATH_INFO' => '/companies',
+      'QUERY_STRING' => 'name=Test&password=secret',
+      'rubee.log.source' => 'CompaniesController',
+      'rubee.log.method' => 'create',
+    }
+
+    Rubee::LogStore.stub(:record, ->(**attributes) { captured = attributes }) do
+      Rubee::RequestLogMiddleware.new(app).call(env)
+    end
+
+    assert_equal 'CompaniesController', captured[:context][:source]
+    assert_equal 'create', captured[:context][:method]
+    assert_equal 'Test', captured[:context][:request_params]['name']
+    assert_equal '[REDACTED]', captured[:context][:request_params]['password']
+    assert_equal({ 'ok' => true }, captured[:context][:response_params])
+  end
 end

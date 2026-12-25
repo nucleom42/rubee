@@ -17,7 +17,7 @@ module Rubee
           severity: level.to_s,
           message: message.to_s,
           context: JSON.generate(context || {}),
-          source: context[:class_name] || context['class_name'],
+          source: context[:class_name] || context['class_name'] || context[:source] || context['source'],
           method: context[:method] || context['method'],
           request_id: context[:request_id] || context['request_id'],
           request_method: context[:request_method] || context['request_method'],
