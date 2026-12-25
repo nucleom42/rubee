@@ -86,10 +86,15 @@
       let pollTimer;
       const details = log => {
         const context = log.context || {};
-        const trace = context.backtrace;
-        if (!trace && !context.exception) return '<span>—</span>';
-        const content = trace ? (Array.isArray(trace) ? trace.join('\n') : trace) : context.exception;
-        return `<button type="button" class="trace-button" data-trace="${esc(content)}">View stack trace</button>`;
+        const payload = {};
+        if (context.backtrace || context.exception) {
+          payload.stack_trace = context.backtrace ? (Array.isArray(context.backtrace) ? context.backtrace.join('\n') : context.backtrace) : context.exception;
+        }
+        if (context.request_params && Object.keys(context.request_params).length) payload.request_params = context.request_params;
+        if (context.response_params && Object.keys(context.response_params).length) payload.response_params = context.response_params;
+        if (!Object.keys(payload).length) return '<span>—</span>';
+        const label = payload.stack_trace ? 'View stack trace' : 'View details';
+        return `<button type="button" class="trace-button" data-details="${esc(JSON.stringify(payload))}">${label}</button>`;
       };
       async function load() {
         const params = new URLSearchParams(new FormData(form));
@@ -110,7 +115,9 @@
       rows.addEventListener('click', event => {
         const button = event.target.closest('.trace-button');
         if (!button) return;
-        traceContent.textContent = button.dataset.trace || '';
+        const payload = JSON.parse(button.dataset.details || '{}');
+        traceContent.textContent = JSON.stringify(payload, null, 2);
+        traceModal.querySelector('h2').textContent = payload.stack_trace ? 'Stack trace' : 'Request details';
         traceModal.showModal();
       });
       document.getElementById('trace-close').addEventListener('click', () => traceModal.close());

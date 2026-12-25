@@ -20,7 +20,7 @@ module Rubee
     RUBEE_SUPPORT = { "Rubee::Support::Hash" => Hash, "Rubee::Support::String" => String }
   end
 
-  VERSION = '3.2.0'
+  VERSION = '3.2.1'
 
   require_relative 'rubee/router'
   require_relative 'rubee/logger'
@@ -63,6 +63,8 @@ module Rubee
       controller = Object.const_get(controller_class).new(request, route)
       # get the action
       action = route[:action]
+      env['rubee.log.source'] = controller_class
+      env['rubee.log.method'] = action.to_s
       # fire the action
       controller.send(action)
     end
